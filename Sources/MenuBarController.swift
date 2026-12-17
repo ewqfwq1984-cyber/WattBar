@@ -124,24 +124,30 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         switch mode {
         case .batteryAndPercent:
             if s.externalConnected && s.fullyCharged && abs(s.batteryPowerW) < 0.5 {
-                return String(format: "%.1fW · %d%%", s.adapterInW ?? s.systemLoadW, s.stateOfCharge)
+                return String(format: "%.2fW · %d%%", s.adapterInW ?? s.systemLoadW, s.stateOfCharge)
             }
             return "\(batWattsStr) · \(s.stateOfCharge)%"
 
         case .adapterAndPercent:
             if s.externalConnected, let inW = s.adapterInW {
-                return String(format: "%.1fW · %d%%", inW, s.stateOfCharge)
+                return String(format: "%.2fW · %d%%", inW, s.stateOfCharge)
+            }
+            return "\(batWattsStr) · \(s.stateOfCharge)%"
+
+        case .dualPowerAndPercent:
+            if s.externalConnected, let inW = s.adapterInW {
+                return String(format: "%.1fW→%@ · %d%%", inW, batWattsStr, s.stateOfCharge)
             }
             return "\(batWattsStr) · \(s.stateOfCharge)%"
 
         case .powerOnly:
             if s.externalConnected && s.fullyCharged && abs(s.batteryPowerW) < 0.5 {
-                return String(format: "%.1fW", s.adapterInW ?? s.systemLoadW)
+                return String(format: "%.2fW", s.adapterInW ?? s.systemLoadW)
             }
             return batWattsStr
 
         case .detailed:
-            return String(format: "%@ · %.1fV %.2fA", batWattsStr, s.batteryVoltageV, s.batteryAmperageA)
+            return String(format: "%@ · %.2fV %.2fA", batWattsStr, s.batteryVoltageV, s.batteryAmperageA)
         }
     }
 

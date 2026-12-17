@@ -6,6 +6,7 @@ import IOKit.ps
 enum StatusBarDisplayMode: String, CaseIterable, Identifiable {
     case batteryAndPercent = "battery_percent"
     case adapterAndPercent = "adapter_percent"
+    case dualPowerAndPercent = "dual_percent"
     case powerOnly = "power_only"
     case detailed = "detailed"
 
@@ -15,6 +16,7 @@ enum StatusBarDisplayMode: String, CaseIterable, Identifiable {
         switch self {
         case .batteryAndPercent: return "电池功率 + 电量"
         case .adapterAndPercent: return "输入功率 + 电量"
+        case .dualPowerAndPercent: return "输入 / 电池 + 电量"
         case .powerOnly: return "极简功率"
         case .detailed: return "功率 + 电压电流"
         }
@@ -24,6 +26,7 @@ enum StatusBarDisplayMode: String, CaseIterable, Identifiable {
         switch self {
         case .batteryAndPercent: return "电池+%"
         case .adapterAndPercent: return "输入+%"
+        case .dualPowerAndPercent: return "双功率"
         case .powerOnly: return "仅功率"
         case .detailed: return "详细"
         }
@@ -76,7 +79,7 @@ final class PowerMonitor: ObservableObject {
 
     init() {
         let savedInterval = UserDefaults.standard.double(forKey: Keys.refreshInterval)
-        self.refreshInterval = [1.0, 2.0, 5.0].contains(savedInterval) ? savedInterval : 2.0
+        self.refreshInterval = [1.0, 2.0, 5.0].contains(savedInterval) ? savedInterval : 1.0
 
         if let rawMode = UserDefaults.standard.string(forKey: Keys.displayMode),
            let mode = StatusBarDisplayMode(rawValue: rawMode) {

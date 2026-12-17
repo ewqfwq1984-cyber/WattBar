@@ -89,7 +89,7 @@ struct PopoverContentView: View {
         HStack(spacing: 8) {
             PowerMetricTile(
                 title: "输入功率",
-                value: s.adapterInW.map { String(format: "%.1f W", $0) } ?? "未接入",
+                value: s.adapterInW.map { String(format: "%.2f W", $0) } ?? "未接入",
                 detail: adapterInputDetail,
                 accent: s.externalConnected ? .blue : .secondary
             )
@@ -103,8 +103,8 @@ struct PopoverContentView: View {
 
             PowerMetricTile(
                 title: "整机功耗",
-                value: String(format: "%.1f W", s.systemLoadW),
-                detail: s.adapterLossW.map { String(format: "损耗 %.1fW", $0) } ?? "系统负载",
+                value: String(format: "%.2f W", s.systemLoadW),
+                detail: s.adapterLossW.map { String(format: "损耗 %.1fW", $0) } ?? (s.isLiveSMC ? "SMC 实时" : "系统负载"),
                 accent: .cyan
             )
         }
@@ -426,8 +426,8 @@ struct PopoverContentView: View {
     }
 
     private func formattedSignedWatts(_ w: Double) -> String {
-        if abs(w) < 0.05 { return "0.0 W" }
-        return String(format: "%+.1f W", w)
+        if abs(w) < 0.005 { return "0.00 W" }
+        return String(format: "%+.2f W", w)
     }
 
     private func formatNegotiatedSpec() -> String {

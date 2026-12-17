@@ -72,6 +72,7 @@ struct BatterySnapshot: Equatable {
     let notChargingReason: Int
     let slowChargingReason: Int
     let thermallyLimitedSeconds: Int
+    let isLiveSMC: Bool
 
     var healthNominalPercent: Double {
         guard designCapacityMah > 0 else { return 0 }
@@ -150,12 +151,14 @@ struct BatterySnapshot: Equatable {
         usbOutPorts: [],
         notChargingReason: 0,
         slowChargingReason: 0,
-        thermallyLimitedSeconds: 0
+        thermallyLimitedSeconds: 0,
+        isLiveSMC: false
     )
 }
 
 enum PowerTelemetryReader {
     static func read() -> BatterySnapshot {
+        let smc = smc_read_power_sample()
         let matching = IOServiceMatching("AppleSmartBattery")
         let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
         guard service != MACH_PORT_NULL else {
@@ -197,17 +200,23 @@ enum PowerTelemetryReader {
         let timeToEmpty = (!externalConnected)
             ? validMinutes(avgTimeToEmptyRaw) : nil
 
-        // Electrical values (mV, mA)
+        // Electrical values (prefer real-time AppleSMC ADC sensors, fallback to AppleSmartBattery)
         let voltageMv = Double(intValue(props["Voltage"]) ?? intValue(props["AppleRawBatteryVoltage"]) ?? 0)
-        let voltageV = voltageMv / 1000.0
+        let ioregVoltageV = voltageMv / 1000.0
+        let voltageV = (smc.valid && smc.hasBatteryVoltage && smc.batteryVoltageV > 1.0)
+            ? smc.batteryVoltageV
+            : ioregVoltageV
 
         let rawAmperageMa = signedInt64(props["InstantAmperage"])
             ?? signedInt64(props["Amperage"])
             ?? signedInt64(batteryData?["InstantAmperage"])
             ?? 0
-        let amperageA = Double(rawAmperageMa) / 1000.0
+        let ioregAmperageA = Double(rawAmperageMa) / 1000.0
+        let amperageA = (smc.valid && smc.hasBatteryCurrent)
+            ? smc.batteryCurrentA
+            : ioregAmperageA
 
-        // PowerTelemetryData (Apple Silicon precision mW telemetry)
+        // PowerTelemetryData (Apple Silicon cached mW telemetry)
         let telemetry = props["PowerTelemetryData"] as? [String: Any]
         let telemetryBatteryMw = signedInt64(telemetry?["BatteryPower"])
         let telemetrySystemInMw = signedInt64(telemetry?["SystemPowerIn"])
@@ -218,7 +227,9 @@ enum PowerTelemetryReader {
 
         let computedBatteryPowerW = voltageV * amperageA
         let batteryPowerW: Double
-        if let tbMw = telemetryBatteryMw {
+        if smc.valid && smc.hasBatteryPower {
+            batteryPowerW = smc.batteryPowerW
+        } else if let tbMw = telemetryBatteryMw {
             // Note: PowerTelemetryData.BatteryPower can be positive magnitude or signed;
             // align sign with amperageA when amperageA != 0 so discharging is always negative.
             let tbW = Double(tbMw) / 1000.0
@@ -242,21 +253,29 @@ enum PowerTelemetryReader {
         var adapterInVoltageV: Double?
         var adapterInCurrentA: Double?
         if externalConnected {
-            if let mw = telemetrySystemInMw, mw > 0 {
+            if smc.valid && smc.hasDcInPower && smc.dcInPowerW >= 0 {
+                adapterInW = smc.dcInPowerW
+            } else if let mw = telemetrySystemInMw, mw > 0 {
                 adapterInW = Double(mw) / 1000.0
             } else if let mw = ipdInputPowerMw, mw > 0 {
                 adapterInW = Double(mw) / 1000.0
             }
-            if let mv = telemetrySystemInMv ?? ipdInputVoltageMv, mv > 0 {
+            if smc.valid && smc.hasDcInVoltage && smc.dcInVoltageV > 0.5 {
+                adapterInVoltageV = smc.dcInVoltageV
+            } else if let mv = telemetrySystemInMv ?? ipdInputVoltageMv, mv > 0 {
                 adapterInVoltageV = Double(mv) / 1000.0
             }
-            if let ma = telemetrySystemInMa ?? ipdInputCurrentMa, ma > 0 {
+            if smc.valid && smc.hasDcInCurrent && smc.dcInCurrentA >= 0 {
+                adapterInCurrentA = smc.dcInCurrentA
+            } else if let ma = telemetrySystemInMa ?? ipdInputCurrentMa, ma > 0 {
                 adapterInCurrentA = Double(ma) / 1000.0
             }
         }
 
         let systemLoadW: Double
-        if let loadMw = telemetrySystemLoadMw, loadMw > 0 {
+        if smc.valid && smc.hasSystemPower && smc.systemPowerW > 0 {
+            systemLoadW = smc.systemPowerW
+        } else if let loadMw = telemetrySystemLoadMw, loadMw > 0 {
             systemLoadW = Double(loadMw) / 1000.0
         } else if externalConnected, let inW = adapterInW {
             systemLoadW = max(0, inW - max(0, batteryPowerW))
@@ -319,9 +338,12 @@ enum PowerTelemetryReader {
             usbOutPorts.sort { $0.id < $1.id }
         }
 
-        // Temperature fallback if pack didn't provide
+        // Temperature (prefer live SMC, fallback to AppleSmartBatteryPack)
         let topTempRaw = intValue(props["Temperature"]) ?? intValue(batteryData?["Temperature"])
-        let temperatureC = packTempC ?? topTempRaw.map { Double($0) / 100.0 }
+        let ioregTempC = packTempC ?? topTempRaw.map { Double($0) / 100.0 }
+        let temperatureC = (smc.valid && smc.hasBatteryTemp && smc.batteryTempC > 0 && smc.batteryTempC < 100)
+            ? smc.batteryTempC
+            : ioregTempC
 
         // Diagnostics
         let chargerData = props["ChargerData"] as? [String: Any]
@@ -364,7 +386,8 @@ enum PowerTelemetryReader {
             usbOutPorts: usbOutPorts,
             notChargingReason: notChargingReason,
             slowChargingReason: slowChargingReason,
-            thermallyLimitedSeconds: thermallyLimitedSeconds
+            thermallyLimitedSeconds: thermallyLimitedSeconds,
+            isLiveSMC: smc.valid && (smc.hasDcInPower || smc.hasBatteryPower || smc.hasSystemPower)
         )
     }
 
