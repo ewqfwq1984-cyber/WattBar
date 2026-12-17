@@ -6,10 +6,12 @@ An ultra-lightweight native macOS menu bar power & charging telemetry monitor bu
 
 ## 功能特性 / Features
 
-- **极低资源占用**：直接通过 `IOKit` 读取 `AppleSmartBattery` 硬件遥测，不频繁 fork `ioreg` 子进程；弹窗关闭时自动释放 SwiftUI 视图树，后台常驻 CPU 接近 `0%`。
-- **状态栏实时数字**：采用等宽数字（`monospacedDigit`）避免跳动，支持 4 种显示模式：
-  - `电池功率 + 电量`（例如 `+60.3W · 20%`）
-  - `输入功率 + 电量`
+- **真·1秒实时传感器**：通过 `AppleSMC` 直读硬件 ADC 传感器（`PDTR` 输入功率、`PSTR` 整机功耗、`B0AP` 电池功率、`B0AT` 温度），突破 `AppleSmartBattery` 约 30-60 秒缓存限制，每秒实时跳动。
+- **极低资源占用**：不频繁 fork 子进程；弹窗关闭时自动释放 SwiftUI 视图树，后台常驻 CPU 接近 `0%`。
+- **状态栏实时数字**：采用等宽数字（`monospacedDigit`）避免跳动，支持 5 种显示模式：
+  - `电池功率 + 电量`（例如 `+54.9W · 20%`）
+  - `输入功率 + 电量`（例如 `87.38W · 20%`）
+  - `输入 / 电池 + 电量`（例如 `87.4W→+54.9W · 20%`）
   - `极简功率`
   - `功率 + 电压电流`
 - **三路功率流向面板**：
@@ -43,7 +45,8 @@ WattBar/
 ├── Sources/
 │   ├── main.swift                 # 应用入口（LSUIElement 无 Dock 图标模式）
 │   ├── AppDelegate.swift          # 单实例保护与生命周期管理
-│   ├── PowerTelemetry.swift       # IOKit AppleSmartBattery 硬件遥测读取
+│   ├── PowerTelemetry.swift       # AppleSMC + AppleSmartBattery 实时遥测读取
+│   ├── SMCBridge.h / SMCBridge.c  # AppleSMC 硬件传感器直连桥接
 │   ├── PowerMonitor.swift         # 定时采样、插拔监听与历史曲线缓存
 │   ├── MenuBarController.swift    # 状态栏渲染、右键菜单与懒加载 Popover
 │   ├── PopoverContentView.swift   # SwiftUI 详情面板与趋势图

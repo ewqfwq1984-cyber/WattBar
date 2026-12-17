@@ -13,16 +13,27 @@ rm -rf "$BUILD_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$ICONSET_DIR"
 
 echo "Compiling WattBar (Release, -O -whole-module-optimization)..."
+clang \
+    -O2 \
+    -c \
+    -target arm64-apple-macosx13.0 \
+    "$ROOT_DIR/Sources/SMCBridge.c" \
+    -o "$BUILD_DIR/SMCBridge.o"
+
 swiftc \
     -O \
     -whole-module-optimization \
     -target arm64-apple-macosx13.0 \
+    -import-objc-header "$ROOT_DIR/Sources/SMCBridge.h" \
     -framework AppKit \
     -framework SwiftUI \
     -framework Combine \
     -framework IOKit \
+    "$BUILD_DIR/SMCBridge.o" \
     "$ROOT_DIR"/Sources/*.swift \
     -o "$MACOS_DIR/WattBar"
+
+rm -f "$BUILD_DIR/SMCBridge.o"
 
 strip -x "$MACOS_DIR/WattBar"
 
