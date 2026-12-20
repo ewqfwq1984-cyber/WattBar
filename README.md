@@ -6,8 +6,9 @@ An ultra-lightweight native macOS menu bar power & charging telemetry monitor bu
 
 ## 功能特性 / Features
 
-- **真·1秒实时传感器**：通过 `AppleSMC` 直读硬件 ADC 传感器（`PDTR` 输入功率、`PSTR` 整机功耗、`B0AP` 电池功率、`B0AT` 温度），突破 `AppleSmartBattery` 约 30-60 秒缓存限制，每秒实时跳动。
-- **极低资源占用**：不频繁 fork 子进程；弹窗关闭时自动释放 SwiftUI 视图树，后台常驻 CPU 接近 `0%`。
+- **真·1秒实时传感器**：通过 `AppleSMC` 直读硬件 ADC 传感器（`PDTR` 输入功率、`PSTR` 整机功耗、`B0AP` 电池功率、`B0AT` 温度，以及每个接口的 `AP1..APn` 功率/电压/电流），突破 `AppleSmartBattery` 约 30-60 秒缓存限制，每秒实时跳动。
+- **每个 Mac 接口实时输出监控**：自动识别机身全部 `USB-C` 与 `MagSafe 3` 接口，实时显示每个端口的接入设备名称（如 `iPhone`、`Keyboard`、外接网卡/显示器）、传输协议（`USB3` / `USB2` / `PD`）、实时功率（W）、电压（V）与电流（A），以及当前 USB-C 总输出功率。
+- **极低资源占用**：SMC KeyInfo 缓存 + 状态栏按需重绘 + 弹窗懒加载，后台常驻 CPU 极低。
 - **状态栏实时数字**：采用等宽数字（`monospacedDigit`）避免跳动，支持 5 种显示模式：
   - `电池功率 + 电量`（例如 `+54.9W · 20%`）
   - `输入功率 + 电量`（例如 `87.38W · 20%`）
